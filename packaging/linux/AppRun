@@ -1,0 +1,15 @@
+#!/bin/sh
+# Uses the system's own libraries and only adds the bundled copy of the ones that are missing.
+here=$(dirname "$(readlink -f "$0")")
+known=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null)
+for dir in "$here"/usr/lib/*/; do
+    dir=${dir%/}
+    case "$known" in
+        *"${dir##*/} "*x86-64*) ;;
+        *) extra=${extra:+$extra:}$dir ;;
+    esac
+done
+if [ -n "$extra" ]; then
+    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$extra"
+fi
+exec "$here/usr/bin/nabla-tracker" "$@"

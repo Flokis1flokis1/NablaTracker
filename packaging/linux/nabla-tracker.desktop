@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nabla Tracker
+Comment=Song database and score tracker for SOUND VOLTEX NABLA
+Exec=nabla-tracker
+Icon=nabla-tracker
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=nabla-tracker

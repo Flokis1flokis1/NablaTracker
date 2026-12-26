@@ -1,0 +1,100 @@
+# Builds and tests both versions. Runs by hand (Actions tab) or on a version tag; on a tag it also
+# attaches the files to a draft release.
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && pip install --break-system-packages cargo-zigbuild
+      # Linking against an old glibc makes the same file work on old and new distributions.
+      - run: cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.17
+      - run: tools/pack_linux.sh target/x86_64-unknown-linux-gnu/release/nabla-tracker nabla-tracker-linux-x86_64
+      - run: tools/pack_deb.sh target/x86_64-unknown-linux-gnu/release/nabla-tracker
+      - run: docker run --rm -v "$PWD:/w" -w /w ubuntu:20.04 sh tools/collect_libs.sh appimage-libs
+      - run: tools/pack_appimage.sh target/x86_64-unknown-linux-gnu/release/nabla-tracker appimage-libs
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-gnu, path: "*.tar.gz\n*.deb\n*.AppImage" }
+
+  linux-screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && pip install --break-system-packages cargo-zigbuild
+      - run: >
+          cargo zigbuild --release --locked --features shots --target x86_64-unknown-linux-gnu.2.17
+          --config profile.release.lto=false --config profile.release.codegen-units=16
+      - run: mv target/x86_64-unknown-linux-gnu/release/nabla-tracker nabla-shots
+      - uses: actions/upload-artifact@v4
+        with: { name: shots-bin, path: nabla-shots }
+
+  linux-musl:
+    runs-on: ubuntu-latest
+    container: rust:alpine
+    env: { RUSTFLAGS: "-C target-feature=-crt-static" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: apk add musl-dev bash tar
+      - run: cargo build --release --locked
+      - run: bash tools/pack_linux.sh target/release/nabla-tracker nabla-tracker-linux-x86_64-musl
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-musl, path: "*.tar.gz" }
+
+  unit-and-wine:
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux-gnu }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends wine wine64 gcc-mingw-w64-x86-64 xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libwayland-egl1 weston
+      - run: rustup toolchain install stable --profile minimal && cargo test --locked
+      - run: tar xf *.tar.gz && tools/test_wayland.sh nabla-tracker-linux-x86_64/nabla-tracker
+      # The AppImage mounted by the kernel, as on a desktop; in the containers it is only extracted.
+      - run: chmod +x *.AppImage && xvfb-run -a tools/test_opens.sh ./NablaTracker-x86_64.AppImage
+      - run: WINEDEBUG=-all xvfb-run -a tools/test_wine.sh nabla-tracker-linux-x86_64/nabla-tracker
+
+  distros:
+    needs: [linux, linux-screens, linux-musl]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:20.04", "ubuntu:24.04", "debian:12", "debian:stable", "fedora:latest", "almalinux:9", "archlinux:latest", "opensuse/tumbleweed", "alpine:latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: python3 tools/demo_game.py demo
+      - run: docker run --rm -v "$PWD:/w" -w /w ${{ matrix.image }} sh tools/test_distro.sh
+      - run: echo "name=screens-$(echo '${{ matrix.image }}' | tr ':/' '--')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ env.name }}", path: screens, if-no-files-found: ignore }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal && rustup default stable-x86_64-pc-windows-gnu
+      - run: cargo test --locked
+      - run: ./build.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: NablaTracker.exe }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unit-and-wine, distros, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "{linux-*,windows}", merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" *.tar.gz *.deb *.AppImage NablaTracker.exe --draft --title "Nabla Tracker $GITHUB_REF_NAME" --notes "See the README for installation."
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

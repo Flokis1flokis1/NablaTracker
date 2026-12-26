@@ -1,0 +1,8 @@
+/target
+/userdata
+/NablaTracker.exe
+__pycache__/
+*.deb
+*.AppImage
+*.tar.gz
+/appimage-libs
