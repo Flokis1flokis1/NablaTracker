@@ -1,6 +1,6 @@
 [package]
 name = "nabla-tracker"
-version = "1.3.2"
+version = "1.3.3"
 edition = "2024"
 description = "Song database and score tracker for SOUND VOLTEX NABLA"
 license = "MIT"

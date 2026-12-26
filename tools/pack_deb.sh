@@ -9,7 +9,7 @@ install -Dm755 "$exe" "$d/usr/bin/nabla-tracker"
 install -Dm644 packaging/linux/nabla-tracker.desktop "$d/usr/share/applications/nabla-tracker.desktop"
 install -Dm644 assets/icon.png "$d/usr/share/icons/hicolor/256x256/apps/nabla-tracker.png"
 install -Dm644 README.md "$d/usr/share/doc/nabla-tracker/README.md"
-cat THIRD_PARTY.txt assets/fonts/*-OFL.txt > "$d/usr/share/doc/nabla-tracker/copyright"
+cat LICENSE THIRD_PARTY.txt assets/fonts/*-OFL.txt > "$d/usr/share/doc/nabla-tracker/copyright"
 chmod 644 "$d/usr/share/doc/nabla-tracker/copyright"
 mkdir "$d/DEBIAN"
 cat > "$d/DEBIAN/control" <<EOF

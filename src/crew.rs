@@ -4,6 +4,10 @@
 use crate::i18n::{Lang, lang};
 use std::path::{Path, PathBuf};
 
+/// Alternative versions of a navigator have the id `version * KIND + navigator`. The game takes 1 to 3, and
+/// closes with an error on a version that does not exist: only the ones in its table can be listed here.
+pub const KIND: u32 = 1000;
+
 pub struct Crew {
     pub id: u32,
     icon: &'static str,
@@ -33,7 +37,10 @@ pub fn find(id: u32) -> Option<&'static Crew> {
 
 /// The game uses the NABLA Rasis while no navigator has been chosen.
 pub fn equipped(id: u32) -> Option<&'static Crew> {
-    if id == 0 { find(178) } else { find(id) }
+    match id % KIND {
+        0 => find(178),
+        base => find(id).or_else(|| find(base)),
+    }
 }
 
 const fn c(id: u32, icon: &'static str, ja: &'static str, en: &'static str) -> Crew {
@@ -43,7 +50,9 @@ const fn c(id: u32, icon: &'static str, ja: &'static str, en: &'static str) -> C
 pub static CREW: &[Crew] = &[
     c(200, "0091", "ピリカ(ミニ)", "Pilica (Mini)"),
     c(199, "0089", "ピリカ(サイハテ)", "Pilica (Saihate)"),
+    c(1199, "0090", "ピリカ 別ver.(サイハテ)", "Pilica Alt (Saihate)"),
     c(196, "0087", "グリム・アロエ(QMA)", "Grim Aloe (QMA)"),
+    c(1196, "0088", "グリム・アロエ 別ver.(QMA)", "Grim Aloe Alt (QMA)"),
     c(193, "0086", "Noisy.A", "Noisy.A"),
     c(192, "0085", "キサ=キジモト", "Kisa Kijimoto"),
     c(191, "0084", "火琉毘 煉", "Ren Hiryubi"),
@@ -56,6 +65,7 @@ pub static CREW: &[Crew] = &[
     c(184, "0077", "烈風刀・雷刀(ΣmbryØ)", "Left & Right (ΣmbryØ)"),
     c(183, "0076", "不知火フレア(ホロライブ)", "Shiranui Flare (hololive)"),
     c(182, "0074", "恋刃(KISKIL-LILLA)", "Konoha (KISKIL-LILLA)"),
+    c(1182, "0075", "恋刃 別ver.(KISKIL-LILLA)", "Konoha Alt (KISKIL-LILLA)"),
     c(181, "0072", "グレイス(ミニ・BPLS5)", "Grace (Mini, BPLS5)"),
     c(180, "0073", "レイシス(ミニ・BPLS5)", "Rasis (Mini, BPLS5)"),
     c(179, "0071", "初音ミク", "Hatsune Miku"),
@@ -65,7 +75,12 @@ pub static CREW: &[Crew] = &[
     c(175, "0067", "空澄セナ(ぶいすぽっ!)", "Asumi Sena (VSPO!)"),
     c(174, "0062", "花芽すみれ(ぶいすぽっ!)", "Kaga Sumire (VSPO!)"),
     c(173, "0063", "グレイス(コメブキ)", "Grace (Komebuki)"),
+    c(1173, "0064", "グレイス 別ver.1(コメブキ)", "Grace Alt 1 (Komebuki)"),
+    c(2173, "0065", "グレイス 別ver.2(コメブキ)", "Grace Alt 2 (Komebuki)"),
+    c(3173, "0066", "グレイス 別ver.3(コメブキ)", "Grace Alt 3 (Komebuki)"),
     c(172, "0059", "いちか", "Ichika"),
+    c(1172, "0060", "いちか 別ver.1", "Ichika Alt 1"),
+    c(2172, "0061", "いちか 別ver.2", "Ichika Alt 2"),
     c(171, "0058", "まそれいしす", "Maso Rasis"),
     c(170, "0057", "胡桃のあ(ぶいすぽっ!)", "Kurumi Noah (VSPO!)"),
     c(169, "0056", "嬬武器烈風刀(ミニ)", "Left (Mini)"),
@@ -77,6 +92,7 @@ pub static CREW: &[Crew] = &[
     c(163, "0050", "ダクネス", "Darkness (KonoSuba)"),
     c(162, "0049", "めぐみん", "Megumin (KonoSuba)"),
     c(161, "0047", "ニアノア(EXCEED GEAR)", "Near & Noah (EXCEED GEAR)"),
+    c(2161, "0048", "ニアノア 別ver.(EXCEED GEAR)", "Near & Noah Alt (EXCEED GEAR)"),
     c(160, "0046", "角巻わため(ホロライブ)", "Tsunomaki Watame (hololive)"),
     c(159, "0045", "グレイス(ミニ)", "Grace (Mini)"),
     c(152, "0044", "烈風刀(Hexathlon)", "Left (Hexathlon)"),
@@ -84,10 +100,13 @@ pub static CREW: &[Crew] = &[
     c(150, "0042", "レイシス(Hexathlon)", "Rasis (Hexathlon)"),
     c(149, "0041", "猫又おかゆ(ホロライブ)", "Nekomata Okayu (hololive)"),
     c(148, "0039", "オルトリンデ(Λkasha)", "Ortlinde (Λkasha)"),
+    c(2148, "0040", "オルトリンデ 別ver.(Λkasha)", "Ortlinde Alt (Λkasha)"),
     c(147, "0038", "東雲心菜(バニー)", "Cocona Shinonome (Bunny)"),
     c(146, "0037", "東雲夏陽(バニー)", "Natsuhi Shinonome (Bunny)"),
     c(143, "0036", "白上フブキ(ホロライブ)", "Shirakami Fubuki (hololive)"),
     c(142, "0035", "野増菜かなで", "Kanade Nozomina"),
+    // Same picture: only how she addresses the player changes ("onii-chan" or "onee-chan").
+    c(2142, "0035", "野増菜かなで(お姉ちゃん)", "Kanade Nozomina (Onee-chan)"),
     c(141, "0034", "京終始果", "Haruka Kyobate"),
     c(140, "0033", "エミリア", "Emilia (Re:Zero)"),
     c(139, "0032", "レム", "Rem (Re:Zero)"),

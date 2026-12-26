@@ -4,6 +4,7 @@
 //! is enough to append the updated document, the same way Asphyxia itself does. This only works
 //! while it is closed: when open, it works from memory and ignores the file.
 
+use crate::crew::KIND;
 use crate::game::{self, Game, fix_text};
 use crate::i18n::t;
 use crate::tf;
@@ -53,7 +54,16 @@ fn place(slot: usize) -> Place {
     }
 }
 
-/// Copies into `look` what this save document defines.
+/// Item type with the version in use of each navigator: `id` is the navigator and `param` the version.
+const CREW_KIND: i64 = 9;
+
+/// Navigator and version in use, if that is what this save document defines.
+pub fn crew_kind(doc: &Value) -> Option<(u32, u32)> {
+    let ours = doc["collection"] == "item" && doc["type"] == CREW_KIND;
+    ours.then(|| Some((doc["id"].as_u64()? as u32, doc["param"].as_u64()?.min(9) as u32)))?
+}
+
+/// Copies into `look` what this save document defines. The navigator comes without its version.
 pub fn read(doc: &Value, look: &mut Look) {
     let param = doc["collection"] == "param";
     if param && doc["type"] != 2 {
@@ -85,7 +95,8 @@ fn updates(text: &str, refid: &str, ch: &Changes, now: i64) -> Result<Vec<Value>
         let Some(id) = v["_id"].as_str().map(str::to_owned) else { continue };
         if v["$$deleted"] == true {
             docs.remove(&id);
-        } else if v["__refid"] == refid && v["version"] == NABLA && (v["collection"] == "profile" || v["collection"] == "param") {
+        } else if v["__refid"] == refid && v["version"] == NABLA && (v["collection"] == "profile" || v["collection"] == "param" || crew_kind(&v).is_some())
+        {
             docs.insert(id, v);
         }
     }
@@ -117,7 +128,7 @@ fn updates(text: &str, refid: &str, ch: &Changes, now: i64) -> Result<Vec<Value>
         let wanted: Vec<(usize, u32)> = ch
             .iter()
             .filter_map(|(s, v)| match place(*s) {
-                Place::Param(i, at) if i == id => Some((at, *v)),
+                Place::Param(i, at) if i == id => Some((at, if *s == CREW { v % KIND } else { *v })),
                 _ => None,
             })
             .collect();
@@ -143,6 +154,21 @@ fn updates(text: &str, refid: &str, ch: &Changes, now: i64) -> Result<Vec<Value>
         if param(id) != Some(&d) {
             d["updatedAt"] = stamp.clone();
             out.push(d);
+        }
+    }
+    if let Some((crew, kind)) = ch.get(&CREW).map(|v| (v % KIND, v / KIND)) {
+        match docs.iter().find_map(|d| crew_kind(d).filter(|k| k.0 == crew).map(|k| (d, k.1))) {
+            Some((d, now)) if now != kind => {
+                let mut d = d.clone();
+                d["param"] = json!(kind);
+                d["updatedAt"] = stamp;
+                out.push(d);
+            }
+            None if kind > 0 => out.push(json!({
+                "collection": "item", "type": CREW_KIND, "id": crew, "version": NABLA, "__s": profile["__s"], "__refid": refid,
+                "param": kind, "dbver": 1, "_id": new_id(), "createdAt": stamp, "updatedAt": stamp,
+            })),
+            _ => {}
         }
     }
     Ok(out)
@@ -343,6 +369,8 @@ impl Locks {
     }
 
     fn allows(&self, slot: usize, id: u32) -> bool {
+        // Whoever has a navigator has all of its versions.
+        let id = if slot == CREW { id % KIND } else { id };
         let (all, kind) = match slot {
             CREW => (self.crew, 11),
             CARD => (self.cards, 1),
@@ -414,6 +442,42 @@ mod tests {
         }
         assert_eq!(std::fs::read_dir(&bk).unwrap().count(), BACKUPS);
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn navigator_versions() {
+        let d = std::env::temp_dir().join(format!("nabla-kind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (db, bk) = (d.join("s.db"), d.join("backups"));
+        // Another player's version and another item type with the same number must not get in the way.
+        let item = |ty: i64, id: u32, param: u32, who: &str| {
+            format!(r#"{{"collection":"item","type":{ty},"id":{id},"version":7,"__s":"plugins_profile","param":{param},"__refid":"{who}","_id":"i{ty}{id}{who}"}}"#)
+        };
+        let text = [save(), item(9, 182, 0, "AB"), item(9, 24, 3, "XY"), item(11, 182, 15, "AB")].join("\n") + "\n";
+        std::fs::write(&db, &text).unwrap();
+        assert_eq!(look(&text)[CREW], 24);
+        let set = |v: u32| {
+            let before = std::fs::read_to_string(&db).unwrap();
+            apply(&db, "AB", &Changes::from([(CREW, v)]), &bk).unwrap();
+            let after = std::fs::read_to_string(&db).unwrap();
+            assert_eq!(look(&after)[CREW], v);
+            after[before.len()..].lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).collect::<Vec<_>>()
+        };
+        // Existing record: updated. The parameter only gets the navigator.
+        let new = set(1182);
+        assert_eq!((new.len(), &new[0]["param"][24], &new[1]["_id"], &new[1]["param"]), (2, &json!(182), &json!("i9182AB"), &json!(1)));
+        assert_eq!(set(182).len(), 1);
+        // New record, and only when there is something to say.
+        let new = set(3173);
+        assert_eq!((new.len(), &new[1]["type"], &new[1]["id"], &new[1]["param"], &new[1]["__refid"]), (2, &json!(9), &json!(173), &json!(3), &json!("AB")));
+        assert_eq!(set(143).len(), 1);
+        std::fs::remove_dir_all(d).unwrap();
+        // Each version belongs to a listed navigator, and an unknown one shows the original.
+        for c in crate::crew::CREW.iter().filter(|c| c.id >= KIND) {
+            assert!(c.id / KIND <= 3 && crate::crew::find(c.id % KIND).is_some());
+        }
+        assert_eq!(crate::crew::equipped(3182).unwrap().id, 182);
     }
 
     #[test]

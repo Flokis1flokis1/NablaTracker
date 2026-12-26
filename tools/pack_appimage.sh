@@ -9,7 +9,7 @@ install -Dm755 "$exe" "$d/usr/bin/nabla-tracker"
 install -m755 packaging/linux/AppRun "$d/AppRun"
 install -m644 packaging/linux/nabla-tracker.desktop assets/icon.png "$d/"
 mv "$d/icon.png" "$d/nabla-tracker.png"; ln -s nabla-tracker.png "$d/.DirIcon"
-install -Dm644 THIRD_PARTY.txt -t "$d/usr/share/doc/nabla-tracker/"
+install -Dm644 LICENSE THIRD_PARTY.txt -t "$d/usr/share/doc/nabla-tracker/"
 install -m644 assets/fonts/*-OFL.txt "$d/usr/share/doc/nabla-tracker/"
 # One folder for each library, so that AppRun can pick just the missing ones.
 for so in libX11-xcb.so.1 libXcursor.so.1 libXi.so.6 libXrender.so.1 libXfixes.so.3 libXext.so.6 libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 libwayland-egl.so.1; do

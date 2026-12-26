@@ -26,7 +26,7 @@ It runs on **Windows** and **Linux**, in English (default), Portuguese and Japan
 | **Progress** | Plays, new bests and VOLFORCE by day, week, month or since the beginning | ✔ | ✔ |
 | **For you** | Your most played songs and new songs similar to the ones you like | ✔ | ✔ |
 | **Training** | What got better and worse this week, your weak points and charts to practice them | ✔ | ✔ |
-| **Look** | Changes navigator, appeal card, title, frame, NEMSYS, backgrounds, music and stamps | ✔ | ✔ |
+| **Look** | Changes navigator (with alternative versions), appeal card, title, frame, NEMSYS, backgrounds, music and stamps | ✔ | ✔ |
 | **Record** | Records each play to a video by itself | ✔ | – |
 | **Assets** | Gallery of the images in your game folder | ✔ | ✔ |
 | **Settings** | Language, game folder, syncing and profile | ✔ | ✔ |

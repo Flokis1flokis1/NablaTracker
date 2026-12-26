@@ -96,6 +96,7 @@ pub type Rates = HashMap<ChartKey, [u8; 3]>;
 pub fn parse_save(text: &str) -> Save {
     let mut save = Save::default();
     let mut profiles: BTreeMap<String, Profile> = BTreeMap::new();
+    let mut kinds: HashMap<(String, u32), u32> = HashMap::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let int = |k: &str| v[k].as_i64().unwrap_or(0);
@@ -133,11 +134,20 @@ pub fn parse_save(text: &str) -> Save {
                 custom::read(&v, &mut p.look);
             }
             Some("param") => custom::read(&v, &mut profiles.entry(refid.to_owned()).or_default().look),
+            Some("item") => {
+                if let Some((crew, kind)) = custom::crew_kind(&v) {
+                    kinds.insert((refid.to_owned(), crew), kind);
+                }
+            }
             Some("skill") => {
                 profiles.entry(refid.to_owned()).or_default().skill = int("level").clamp(0, 12) as u8;
             }
             _ => {}
         }
+    }
+    for (refid, p) in &mut profiles {
+        let crew = &mut p.look[custom::CREW];
+        *crew += kinds.get(&(refid.clone(), *crew)).unwrap_or(&0) * crate::crew::KIND;
     }
     save.profiles = profiles.into_iter().map(|(refid, p)| Profile { refid, ..p }).collect();
     save
