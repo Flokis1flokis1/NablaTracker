@@ -1002,7 +1002,7 @@ impl App {
                     self.shared.state().error = Some(e);
                 }
             }
-            ui.label(egui::RichText::new(t("Mostra a tela do jogo, a música, a dificuldade e a capa. O Discord busca as capas em fairyjoke.net e no site oficial do jogo.", "Shows the game screen, the song, the difficulty and the jacket. Discord fetches the jackets from fairyjoke.net and from the official game site.", "ゲーム画面、楽曲、難易度、ジャケットを表示します。ジャケットはDiscordがfairyjoke.netと公式サイトから取得します。")).color(DIM));
+            ui.label(egui::RichText::new(t("Mostra a tela do jogo, a música e a capa. O Discord busca as capas em fairyjoke.net e no site oficial do jogo.", "Shows the game screen, the song and the jacket. Discord fetches the jackets from fairyjoke.net and from the official game site.", "ゲーム画面、楽曲、ジャケットを表示します。ジャケットはDiscordがfairyjoke.netと公式サイトから取得します。")).color(DIM));
             let status = self.shared.state().discord;
             if discord && playing && let Some(s) = status {
                 ui.label(egui::RichText::new(s.text()).color(if s == crate::presence::Status::Shown { LIME } else { DIM }));

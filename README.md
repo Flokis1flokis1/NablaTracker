@@ -28,7 +28,7 @@ It runs on **Windows** and **Linux**, in English (default), Portuguese and Japan
 | **Training** | What got better and worse this week, your weak points and charts to practice them | ✔ | ✔ |
 | **Look** | Changes navigator (with alternative versions), appeal card, title, frame, NEMSYS, backgrounds, music and stamps | ✔ | ✔ |
 | **Record** | Records each play to a video by itself | ✔ | – |
-| **Discord** | Shows the game screen, song, difficulty and jacket on your Discord profile (Settings turns it off) | ✔ | without the difficulty |
+| **Discord** | Shows the game screen, song and jacket on your Discord profile (Settings turns it off) | ✔ | ✔ |
 | **Assets** | Gallery of the images in your game folder | ✔ | ✔ |
 | **Settings** | Language, game folder, syncing and profile | ✔ | ✔ |
 
@@ -255,10 +255,9 @@ library that ends up in the programs are in [THIRD_PARTY.txt](THIRD_PARTY.txt), 
 
 - Game files are only read. The only game-side file ever written is the Asphyxia save, when you apply a change
   in the Look tab. The program does not connect to the internet.
-- For the Discord activity, it talks to the Discord app on the same computer and reads, from the memory of the
-  open game, the choice in the song list and the chart being played (Windows). Discord itself fetches the jackets, from
-  [fairyjoke.net](https://fairyjoke.net) and from the official game site; `tools/jackets.py` updates the list of
-  the ones that come from the latter.
+- For the Discord activity, it talks to the Discord app on the same computer. Discord itself fetches the
+  jackets, from [fairyjoke.net](https://fairyjoke.net) and from the official game site; `tools/jackets.py`
+  updates the list of the ones that come from the latter.
 - Asphyxia keeps only the best result of each chart, with the dates of the first and last play. So what
   happened before you installed the tracker is approximate, and the score of an attempt that did not beat your
   best is not available (the play is counted, without its score).

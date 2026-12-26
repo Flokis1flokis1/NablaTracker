@@ -22,20 +22,3 @@ pub fn connect() -> io::Result<Pipe> {
     }
     Err(io::ErrorKind::NotFound.into())
 }
-
-/// Linux does not normally let a program look at another one's memory, so the difficulty is unknown.
-pub struct Chart;
-
-impl Chart {
-    pub fn new(_pid: u32) -> Self {
-        Self
-    }
-
-    pub fn paths(&mut self) -> Vec<String> {
-        vec![]
-    }
-
-    pub fn selected(&mut self) -> Option<(u32, u8)> {
-        None
-    }
-}

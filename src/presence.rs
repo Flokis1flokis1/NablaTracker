@@ -1,6 +1,6 @@
 //! Tells Discord what is being played, through the local connection it offers to other programs.
 
-use crate::game::{Game, fmt_level};
+use crate::game::Game;
 use crate::i18n::t;
 use crate::scene::{Screen, Tail};
 use crate::watcher::Shared;
@@ -65,14 +65,6 @@ fn jacket(id: u32, key: Option<&str>) -> Option<String> {
     (id <= top).then(|| format!("https://fairyjoke.net/api/games/sdvx/musics/{id}/{name}.png"))
 }
 
-/// Song and difficulty from the path of a chart file: `…/1474_blacklotus_wa_5m.vox` is the fifth
-/// difficulty of song 1474.
-fn chart(path: &str) -> Option<(u32, u8)> {
-    let name = path.strip_suffix(".vox")?.rsplit('/').next()?;
-    let slot = name.rsplit('_').next()?.chars().next()?.to_digit(10)?.checked_sub(1)?;
-    Some((name.split('_').next()?.parse().ok()?, slot as u8))
-}
-
 /// Discord wants between 2 and 128 characters.
 fn fit(s: &str) -> String {
     let mut s: String = s.chars().take(128).collect();
@@ -86,8 +78,7 @@ fn fit(s: &str) -> String {
 struct Now {
     screen: Screen,
     song: Option<u32>,
-    slot: Option<u8>,
-    /// Number of the jacket on the screen, when the difficulty is not known.
+    /// Number of the jacket on the screen: some difficulties have their own.
     art: u8,
     /// In seconds since 1970.
     since: i64,
@@ -115,17 +106,9 @@ fn activity(now: Now, game: Option<&Game>) -> Value {
         a["details"] = fit(what).into();
         return a;
     };
-    let chart = now.slot.and_then(|n| s.chart(n));
-    let level = chart.map(|c| format!("{} {}", c.key.to_uppercase(), fmt_level(c.level)));
     a["details"] = fit(&s.title).into();
-    a["state"] = fit(&match (level, now.screen) {
-        (Some(l), Screen::Song) => format!("{l} · {}", s.artist),
-        (Some(l), _) => format!("{l} · {what}"),
-        (None, Screen::Song) => s.artist.clone(),
-        (None, _) => what.to_owned(),
-    })
-    .into();
-    let drawn = chart.or_else(|| s.chart(now.art.saturating_sub(1)));
+    a["state"] = fit(if now.screen == Screen::Song { &s.artist } else { what }).into();
+    let drawn = s.chart(now.art.saturating_sub(1));
     if let Some(url) = jacket(s.id, drawn.map(|c| c.key)) {
         a["assets"] = json!({ "large_image": url, "large_text": fit(&format!("{} / {}", s.title, s.artist)) });
     }
@@ -189,36 +172,17 @@ impl<S: Read + Write> Link<S> {
     }
 }
 
-/// Song and difficulty to show. The log tells the song (`logged`), but not the difficulty: that comes from
-/// the memory of the game, from the song list (`choice`) and, once a song starts, from the charts in it
-/// (`open`), unless they are still the ones of before (`old`).
-fn pick(screen: Screen, logged: Option<u32>, choice: Option<(u32, u8)>, open: &[(u32, u8)], old: &[(u32, u8)]) -> (Option<u32>, Option<u8>) {
-    let song = choice.map(|c| c.0).or(logged);
-    let same = open.iter().find(|c| Some(c.0) == song).copied();
-    let found = match screen {
-        Screen::Song | Screen::Result if open != old => same.or(open.first().copied()),
-        Screen::Song | Screen::Result => choice.or(same),
-        _ => choice,
-    };
-    found.map_or((song, None), |(id, slot)| (Some(id), Some(slot)))
-}
-
 /// Follows one run of the game.
 struct Follow {
     pid: u32,
     tail: Tail,
-    chart: os::Chart,
-    /// Charts of before, which stay in memory until another song starts.
-    old: Vec<(u32, u8)>,
-    /// Last choice in the song list.
-    choice: Option<(u32, u8)>,
     now: Now,
 }
 
 impl Follow {
     fn new(pid: u32, dir: &Path, opened: i64) -> Self {
-        let now = Now { screen: Screen::Boot, song: None, slot: None, art: 1, since: opened / 1000 };
-        Self { pid, tail: Tail::new(dir.join("log.txt")), chart: os::Chart::new(pid), old: vec![], choice: None, now }
+        let now = Now { screen: Screen::Boot, song: None, art: 1, since: opened / 1000 };
+        Self { pid, tail: Tail::new(dir.join("log.txt")), now }
     }
 
     fn step(&mut self) -> Now {
@@ -231,17 +195,7 @@ impl Follow {
         }
         self.now.screen = screen;
         self.now.art = self.tail.scan.art;
-        match screen {
-            // The list is not ready at first, and closes a little before the song starts: the last choice stays.
-            Screen::Select => self.choice = self.chart.selected().or(self.choice),
-            Screen::Song | Screen::Result => {}
-            _ => self.choice = None,
-        }
-        let open: Vec<_> = self.chart.paths().iter().filter_map(|p| chart(p)).collect();
-        if !matches!(screen, Screen::Song | Screen::Result) {
-            self.old = open.clone();
-        }
-        (self.now.song, self.now.slot) = pick(screen, self.tail.scan.song, self.choice, &open, &self.old);
+        self.now.song = self.tail.scan.song;
         self.now
     }
 }
@@ -353,28 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_chart_from_its_path() {
-        assert_eq!(chart("/data/music/1474_blacklotus_wa/1474_blacklotus_wa_5m.vox"), Some((1474, 4)));
-        assert_eq!(chart("/data/music/0360_black_emperor_kuroma/0360_black_emperor_kuroma_1n.vox"), Some((360, 0)));
-        assert_eq!((chart(""), chart("/data/music/x.vox")), (None, None));
-    }
-
-    #[test]
-    fn picks_the_chart_on_the_screen() {
-        use Screen::{Select, Song};
-        let old = [(5, 1)];
-        // In the list, only the choice counts; without it, the difficulty of before is not shown.
-        assert_eq!(pick(Select, Some(5), Some((7, 2)), &old, &old), (Some(7), Some(2)));
-        assert_eq!(pick(Select, Some(5), None, &old, &old), (Some(5), None));
-        // The same song again, in another difficulty, before and after it loads.
-        assert_eq!(pick(Song, Some(5), Some((5, 3)), &old, &old), (Some(5), Some(3)));
-        assert_eq!(pick(Song, Some(5), Some((5, 3)), &[(5, 3)], &old), (Some(5), Some(3)));
-        // Modes without the usual list.
-        assert_eq!(pick(Song, None, None, &[(9, 4), (5, 1)], &old), (Some(9), Some(4)));
-        assert_eq!(pick(Song, Some(8), None, &old, &old), (Some(8), None));
-    }
-
-    #[test]
     fn every_jacket_has_an_address() {
         assert_eq!(jacket(1474, Some("mxm")).unwrap(), "https://fairyjoke.net/api/games/sdvx/musics/1474/MAXIMUM.png");
         assert!(jacket(2419, Some("exh")).unwrap().starts_with("https://p.eagate.573.jp/"));
@@ -389,7 +321,7 @@ mod tests {
     fn texts_fit_what_discord_accepts() {
         assert_eq!(fit("ボ").chars().count(), 2);
         assert_eq!(fit(&"あ".repeat(300)).chars().count(), 128);
-        let a = activity(Now { screen: Screen::Select, song: Some(1), slot: None, art: 1, since: 5 }, None);
+        let a = activity(Now { screen: Screen::Select, song: Some(1), art: 1, since: 5 }, None);
         assert!(a["details"].is_string() && a.get("assets").is_none());
     }
 }
