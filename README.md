@@ -15,6 +15,7 @@ It runs on **Windows** and **Linux**, in English (default), Portuguese and Japan
 - [How it works](#how-it-works)
 - [Troubleshooting](#troubleshooting)
 - [Credits](#credits)
+- [License](#license)
 
 ## What it does
 
@@ -295,3 +296,8 @@ The `.ifs` and binary XML formats were understood with the help of
 
 This is an unofficial project, not affiliated with Konami. SOUND VOLTEX, its images and music belong to Konami
 Arcade Games. None of them are included in the repository or in the downloads.
+
+## License
+
+The code is under the [MIT license](LICENSE): you may use, change and share it, keeping the copyright notice.
+The embedded fonts and the libraries keep their own licenses, listed under [Dependencies](#dependencies).
