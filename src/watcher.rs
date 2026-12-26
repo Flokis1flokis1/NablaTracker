@@ -1,16 +1,16 @@
 //! Watches the game process: syncs the scores and writes look changes when it closes.
 
 use crate::i18n::{t, time};
+use crate::presence;
 use crate::procs::{self, Busy};
+use crate::game::Game;
 #[cfg(windows)]
-use crate::{game::Game, record};
+use crate::record;
 use crate::store::{Derived, SAVE_FILE, Store};
 use crate::tf;
 use chrono::Local;
 use std::path::Path;
-#[cfg(windows)]
-use std::sync::atomic::AtomicU32;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -65,6 +65,7 @@ pub struct State {
     pub busy: Option<Busy>,
     pub error: Option<String>,
     pub last_sync: Option<i64>,
+    pub discord: Option<presence::Status>,
     /// Session that just ended (start, end) and the user has not seen yet.
     pub finished: Option<(i64, i64)>,
 }
@@ -73,15 +74,15 @@ pub struct Shared {
     pub store: Mutex<Store>,
     state: Mutex<State>,
     pub playing: AtomicBool,
-    #[cfg(windows)]
     /// Game process; 0 while it is closed.
     pub pid: AtomicU32,
+    /// When it was opened, in ms since 1970.
+    pub opened: AtomicI64,
     #[cfg(windows)]
     /// Request to start or stop a recording by hand.
     pub manual: AtomicBool,
     #[cfg(windows)]
     recorder: Mutex<record::State>,
-    #[cfg(windows)]
     songs: Mutex<Option<Arc<Game>>>,
     /// There are look changes waiting to be written.
     pub waiting: AtomicBool,
@@ -96,13 +97,12 @@ impl Shared {
             store: Mutex::new(store),
             state: Mutex::default(),
             playing: AtomicBool::new(false),
-            #[cfg(windows)]
             pid: AtomicU32::new(0),
+            opened: AtomicI64::new(0),
             #[cfg(windows)]
             manual: AtomicBool::new(false),
             #[cfg(windows)]
             recorder: Mutex::default(),
-            #[cfg(windows)]
             songs: Mutex::default(),
             repaint: Box::new(repaint),
         })
@@ -121,8 +121,7 @@ impl Shared {
         self.recorder.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Song catalog, to name the videos.
-    #[cfg(windows)]
+    /// Song catalog, for the threads that work without the interface.
     pub fn songs(&self) -> MutexGuard<'_, Option<Arc<Game>>> {
         self.songs.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -133,9 +132,9 @@ impl Shared {
     }
 
     /// Notes the game process, which the recorder follows. `None` when it closes.
-    fn follow(&self, _run: Option<&procs::Running>) {
-        #[cfg(windows)]
-        self.pid.store(_run.map_or(0, |r| r.pid), Ordering::Relaxed);
+    fn follow(&self, run: Option<&procs::Running>) {
+        self.opened.store(run.map_or(0, |r| r.start), Ordering::Relaxed);
+        self.pid.store(run.map_or(0, |r| r.pid), Ordering::Relaxed);
     }
 
     /// Syncs and publishes the result to the interface. Returns whether it worked.

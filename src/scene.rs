@@ -7,6 +7,49 @@ use std::path::PathBuf;
 const GAME: &str = "ALTERNATIVE_GAME_SCENE";
 const RESULT: &str = "RESULT_SCENE";
 
+/// What is on the screen, for whoever only wants to know the current situation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Screen {
+    #[default]
+    Boot,
+    Title,
+    Entry,
+    Mode,
+    Select,
+    Song,
+    Result,
+    /// Choosing songs or cards for a Megamix Battle.
+    Megamix,
+    Arena,
+    MyRoom,
+    /// Summary and goodbye at the end of a credit.
+    End,
+    Test,
+}
+
+impl Screen {
+    /// Scenes that only appear on top of others or in passing do not count.
+    fn of(scene: &str) -> Option<Self> {
+        Some(match scene {
+            "APPMAINFLOW" | "ONLINEUPDATE" => Self::Boot,
+            "TITLEDEMO_FLOW" | "TITLE_SCENE" => Self::Title,
+            "CARD_ENTRY_END_SCENE" => return None,
+            "CARD_ENTRY_MODE_SELECT_SCENE" => Self::Mode,
+            "NAME_ENTRY_SCENE" => Self::Entry,
+            s if s.starts_with("CARD_ENTRY") => Self::Entry,
+            "MUSICSELECT" => Self::Select,
+            GAME => Self::Song,
+            RESULT => Self::Result,
+            "MEGAMIXBATTLE_SCENE" => Self::Megamix,
+            "ARENA_MATCHMAKE_SCENE" | "STATION_SCENE" => Self::Arena,
+            "MYROOM_SCENE" => Self::MyRoom,
+            "T_RESULT_SCENE" | "TOTAL_RESULT_FLOW" | "CARD_OUT_SCENE" => Self::End,
+            "TESTMODE_FLOW" => Self::Test,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Scene {
     /// The song screen opened. Carries the song that was selected.
@@ -28,7 +71,11 @@ pub struct Scanner {
     playing: bool,
     /// Left the song screen; the next screen tells whether it went to the result.
     leaving: bool,
-    song: Option<u32>,
+    /// Last song selected.
+    pub song: Option<u32>,
+    /// Which of its jackets was shown: the number of the first difficulty that uses it.
+    pub art: u8,
+    pub screen: Screen,
     rest: Vec<u8>,
 }
 
@@ -43,6 +90,10 @@ impl Scanner {
 
     fn line(&mut self, l: &str) -> Option<Scene> {
         if let Some((_, scene)) = l.split_once("I:Attach: in ") {
+            self.screen = Screen::of(scene).unwrap_or(self.screen);
+            if self.screen == Screen::Title {
+                self.song = None;
+            }
             if scene == GAME {
                 self.leaving = false;
                 return (!std::mem::replace(&mut self.playing, true)).then_some(Scene::Start(self.song));
@@ -71,8 +122,10 @@ impl Scanner {
         }
         // In song select, the large jacket is loaded every time the cursor stops on a song.
         if !self.playing && l.ends_with("_b.png...") {
-            if let Some(id) = l.rsplit_once("/jk_").and_then(|(_, n)| n.split('_').next()?.parse().ok()) {
+            let mut parts = l.rsplit_once("/jk_").map_or("", |n| n.1).split('_');
+            if let Some(id) = parts.next().and_then(|n| n.parse().ok()) {
                 self.song = Some(id);
+                self.art = parts.next().and_then(|n| n.parse().ok()).unwrap_or(1);
             }
             return None;
         }
@@ -85,7 +138,7 @@ pub struct Tail {
     path: PathBuf,
     file: Option<File>,
     pos: u64,
-    scan: Scanner,
+    pub scan: Scanner,
 }
 
 impl Tail {
@@ -167,6 +220,31 @@ mod tests {
     fn leaving_without_a_result_is_a_quit() {
         let got = run(&["I:Attach: in ALTERNATIVE_GAME_SCENE", "I:Detach: in ALTERNATIVE_GAME_SCENE", "I:Attach: in MUSICSELECT", "I:Attach: in RESULT_SCENE"]);
         assert_eq!(got, [Scene::Start(None), Scene::Quit]);
+    }
+
+    #[test]
+    fn knows_the_screen_even_when_it_starts_late() {
+        let p = std::env::temp_dir().join(format!("nabla-screen-{}.txt", std::process::id()));
+        let steps = [
+            ("APPMAINFLOW", Screen::Boot),
+            ("TITLEDEMO_FLOW", Screen::Title),
+            ("WARNING_SCENE", Screen::Title),
+            ("CARD_ENTRY_JOIN_SCENE", Screen::Entry),
+            ("MUSICSELECT", Screen::Select),
+            (GAME, Screen::Song),
+            (RESULT, Screen::Result),
+            ("CARD_ENTRY_MODE_SELECT_SCENE", Screen::Mode),
+            ("CARD_OUT_SCENE", Screen::End),
+        ];
+        let mut text = String::new();
+        for (scene, screen) in steps {
+            text += &format!("{T}I:Attach: in {scene}\r\n{T}I:Attach: out {scene}\r\n");
+            std::fs::write(&p, &text).unwrap();
+            let mut t = Tail::new(p.clone());
+            t.poll();
+            assert_eq!(t.scan.screen, screen, "{scene}");
+        }
+        std::fs::remove_file(p).unwrap();
     }
 
     #[test]

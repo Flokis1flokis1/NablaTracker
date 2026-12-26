@@ -925,10 +925,11 @@ impl App {
     pub fn settings(&mut self, ui: &mut Ui) {
         ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, BG.gamma_multiply(0.82));
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            let (dir, mut refid, mut auto, profiles, history) = {
+            let (dir, mut refid, mut auto, mut discord, profiles, history) = {
                 let s = self.shared.store();
-                (s.cfg.game_dir.clone(), s.cfg.refid.clone(), s.cfg.auto_sync, s.profiles.clone(), s.history_path(&s.cfg.refid))
+                (s.cfg.game_dir.clone(), s.cfg.refid.clone(), s.cfg.auto_sync, s.cfg.discord, s.profiles.clone(), s.history_path(&s.cfg.refid))
             };
+            let playing = self.shared.playing.load(std::sync::atomic::Ordering::Relaxed);
             heading(ui, t("IDIOMA", "LANGUAGE", "言語"), "");
             let old = i18n::lang();
             ui.horizontal(|ui| {
@@ -990,6 +991,21 @@ impl App {
             }
             if tab(ui, t("ATUALIZAR AGORA", "UPDATE NOW", "今すぐ更新"), true, 200.0).clicked() {
                 self.sync_now();
+            }
+
+            ui.add_space(14.0);
+            heading(ui, "DISCORD", "");
+            if ui.checkbox(&mut discord, t("Mostrar no Discord o que estou jogando", "Show what I am playing on Discord", "プレー中の内容をDiscordに表示する")).changed() {
+                let mut s = self.shared.store();
+                s.cfg.discord = discord;
+                if let Err(e) = s.save_config() {
+                    self.shared.state().error = Some(e);
+                }
+            }
+            ui.label(egui::RichText::new(t("Mostra a tela do jogo, a música, a dificuldade e a capa. O Discord busca as capas em fairyjoke.net e no site oficial do jogo.", "Shows the game screen, the song, the difficulty and the jacket. Discord fetches the jackets from fairyjoke.net and from the official game site.", "ゲーム画面、楽曲、難易度、ジャケットを表示します。ジャケットはDiscordがfairyjoke.netと公式サイトから取得します。")).color(DIM));
+            let status = self.shared.state().discord;
+            if discord && playing && let Some(s) = status {
+                ui.label(egui::RichText::new(s.text()).color(if s == crate::presence::Status::Shown { LIME } else { DIM }));
             }
 
             if profiles.len() > 1 {

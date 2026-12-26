@@ -19,7 +19,7 @@ mod period;
 mod procs;
 #[cfg(windows)]
 mod record;
-#[cfg(windows)]
+mod presence;
 mod scene;
 #[cfg(windows)]
 mod sound;

@@ -10,7 +10,6 @@ mod os;
 mod os;
 
 pub struct Running {
-    #[cfg(windows)]
     pub pid: u32,
     /// When the process started, in ms since 1970.
     pub start: i64,
@@ -40,7 +39,6 @@ pub fn game(dir: &Path) -> Option<Running> {
         }
         let start = process.started().unwrap_or_else(|| chrono::Local::now().timestamp_millis());
         Some(Running {
-            #[cfg(windows)]
             pid,
             start,
             process,

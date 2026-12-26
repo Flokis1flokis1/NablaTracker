@@ -206,6 +206,7 @@ impl App {
         };
         app.reload_game(ctx);
         watcher::spawn(shared.clone());
+        crate::presence::spawn(shared.clone());
         #[cfg(windows)]
         crate::record::spawn(shared);
         app
@@ -227,10 +228,7 @@ impl App {
         std::thread::spawn(move || {
             shared.sync(Why::Synced);
             let game = Game::load(&dir).map(Arc::new);
-            #[cfg(windows)]
-            {
-                *shared.songs() = game.as_ref().ok().cloned();
-            }
+            *shared.songs() = game.as_ref().ok().cloned();
             let _ = tx.send(game);
             ctx.request_repaint();
         });

@@ -322,13 +322,15 @@ pub struct Config {
     pub lang: Lang,
     /// refid -> look changes requested and not yet written to the save.
     pub pending: HashMap<String, custom::Changes>,
+    /// Shows on Discord what is being played.
+    pub discord: bool,
     #[cfg(windows)]
     pub record: crate::record::Options,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { game_dir: PathBuf::new(), refid: String::new(), auto_sync: true, since: HashMap::new(), lang: Lang::default(), pending: HashMap::new(), #[cfg(windows)] record: Default::default() }
+        Self { game_dir: PathBuf::new(), refid: String::new(), auto_sync: true, since: HashMap::new(), lang: Lang::default(), pending: HashMap::new(), discord: true, #[cfg(windows)] record: Default::default() }
     }
 }
 
