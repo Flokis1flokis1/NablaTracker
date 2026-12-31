@@ -22,11 +22,12 @@ It runs on **Windows** and **Linux**, in English (default), Portuguese and Japan
 | Tab | What is there | Windows | Linux |
 |---|---|:---:|:---:|
 | **Home** | Profile, equipped navigator, hours played, clear marks and your top 50 VOLFORCE | ✔ | ✔ |
-| **Songs** | Every song with title, artist, jacket, charts, radar and your scores, with search and filters | ✔ | ✔ |
+| **Songs** | Every song with title, artist, jacket, charts, radar and your scores, with search and filters. Right-click a song to copy its title or artist | ✔ | ✔ |
 | **Progress** | Plays, new bests and VOLFORCE by day, week, month or since the beginning | ✔ | ✔ |
 | **For you** | Your most played songs and new songs similar to the ones you like | ✔ | ✔ |
 | **Training** | What got better and worse this week, your weak points and charts to practice them | ✔ | ✔ |
 | **Look** | Changes navigator (with alternative versions), appeal card, title, frame, NEMSYS, backgrounds, music and stamps | ✔ | ✔ |
+| **Options** | Changes the options of the game's second screen: judgment, timing, lane speed, gauge, mirror, colors and more | ✔ | ✔ |
 | **Record** | Records each play to a video by itself | ✔ | – |
 | **Discord** | Shows the game screen, song and jacket on your Discord profile (Settings turns it off) | ✔ | ✔ |
 | **Assets** | Gallery of the images in your game folder | ✔ | ✔ |
@@ -142,12 +143,17 @@ build from source.
 3. Leave the tracker open, minimized if you like, while you play. When the game closes, the scores are updated
    and a summary of the session appears. If the tracker was closed, it catches up the next time you open it.
 
-### Changing the look
+### Changing the look and the game options
 
 Asphyxia only accepts changes to its save while it is closed. If the game or Asphyxia is open, your change
 waits in a queue and is written when both close. Before each write the save is copied to `backups`, inside the
 data folder (the 10 most recent copies are kept). To go back, close everything and copy one of them over
 `savedata/sdvx@asphyxia.db`; plays made after that copy are lost from the save.
+
+The **Options** tab has everything on the second screen's 各種設定 page, except the headphone volume, which the
+game does not read from the save, and the lane preview. The cabinet lights are not there either. The game
+reads the options when you card in, so changes show up from the next session on. ARS and S-CRITICAL do nothing
+in LIGHT START, and the challenge option only exists in PREMIUM TIME.
 
 ### Recording (Windows)
 
@@ -272,7 +278,8 @@ library that ends up in the programs are in [THIRD_PARTY.txt](THIRD_PARTY.txt), 
 | `store.rs` | Save reading, history and statistics |
 | `watcher.rs`, `procs.rs`, `procs/` | Noticing the game, for each system |
 | `coach.rs`, `period.rs` | Recommendations, training and time ranges |
-| `custom.rs`, `crew.rs` | Look options, writing them, and navigators |
+| `custom.rs`, `crew.rs` | Look options, navigators, and writing changes to the save |
+| `options.rs` | Options of the second screen: where each one is saved, and the tab |
 | `scene.rs`, `presence.rs` | What the game is showing, from its log, and the Discord activity |
 | `record.rs`, `capture.rs`, `sound.rs`, `film.rs` | Recording (Windows only) |
 | `i18n.rs` | Languages: each text is written in all three where it is used |

@@ -42,7 +42,7 @@ impl Status {
             Why::Synced => t("Sincronizado", "Synced", "同期済み"),
             Why::GameClosed => t("Jogo fechado, atualizado", "Game closed, updated", "ゲーム終了、更新済み"),
             Why::Late => t("Atualizado", "Updated", "更新済み"),
-            Why::LookApplied => t("Visual gravado no jogo", "Look saved to the game", "カスタマイズを保存しました"),
+            Why::LookApplied => t("Mudanças gravadas no jogo", "Changes saved to the game", "変更を保存しました"),
         };
         let n = match self.added {
             0 => t("nenhuma jogada nova", "no new plays", "新しいプレーなし").to_owned(),

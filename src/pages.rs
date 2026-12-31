@@ -34,6 +34,39 @@ pub fn clickable(resp: egui::Response, name: &str) -> egui::Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// Copies a text about a song, and remembers it for a moment to confirm it on the screen.
+fn copy(ctx: &egui::Context, song: u32, text: String) {
+    ctx.copy_text(text);
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("copied"), (song, now)));
+}
+
+/// Right-click menu of a song.
+fn copy_menu(resp: &egui::Response, song: u32, title: &str, artist: &str) {
+    resp.context_menu(|ui| {
+        for (label, what) in [
+            (t("Copiar nome", "Copy title", "曲名をコピー"), title.to_owned()),
+            (t("Copiar artista", "Copy artist", "アーティスト名をコピー"), artist.to_owned()),
+            (t("Copiar nome e artista", "Copy title and artist", "曲名とアーティスト名をコピー"), format!("{title} / {artist}")),
+        ] {
+            if ui.button(label).clicked() {
+                copy(ui.ctx(), song, what);
+                ui.close();
+            }
+        }
+    });
+}
+
+fn just_copied(ctx: &egui::Context, song: u32) -> bool {
+    let Some((id, at)) = ctx.data(|d| d.get_temp::<(u32, f64)>(egui::Id::unique("copied"))) else { return false };
+    let left = at + 1.5 - ctx.input(|i| i.time);
+    if id != song || left <= 0.0 {
+        return false;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+    true
+}
+
 /// Shows a file in the file manager.
 #[cfg(windows)]
 pub fn reveal(path: &Path) {
@@ -488,6 +521,12 @@ impl App {
             let m = Rect::from_center_size(pos2(b.right() + 11.0, b.center().y), vec2(24.0, 24.0));
             self.skin.fit(q, clear_tex(best.map_or(0, |b| b.clear)), m);
         }
+        if just_copied(ui.ctx(), s.id) {
+            let b = Rect::from_min_size(pos2(r.right() - 92.0, r.top() + 8.0), vec2(82.0, 22.0));
+            cut_rect(q, b, 6.0, LIME, Stroke::NONE);
+            text(q, b.center(), Align2::CENTER_CENTER, t("COPIADO", "COPIED", "コピー済み"), bold(11.5), BG);
+        }
+        copy_menu(&resp, s.id, &s.title, &s.artist);
         if resp.clicked() {
             // Opens on the hardest played chart; if none was played, on the hardest one.
             let played = s.charts.iter().filter(|c| d.best.contains_key(&(s.id, c.slot))).max_by_key(|c| c.level);
@@ -523,6 +562,12 @@ impl App {
             let ver = VERSIONS.get((s.version as usize).wrapping_sub(1)).unwrap_or(&"—");
             let meta = tf!("BPM {}   ·   {}   ·   adicionada em {}   ·   ID {}", "BPM {}   ·   {}   ·   added {}   ·   ID {}", "BPM {}   ·   {}   ·   {} 追加   ·   ID {}", s.bpm(), ver, fmt_date(s.date), s.id);
             ui.add(egui::Label::new(egui::RichText::new(meta).font(body(12.5)).color(DIM)).wrap());
+            ui.add_space(2.0);
+            let done = just_copied(ui.ctx(), s.id);
+            let label = if done { t("COPIADO", "COPIED", "コピー済み") } else { t("COPIAR NOME", "COPY TITLE", "曲名をコピー") };
+            if tab(ui, label, done, 150.0).clicked() {
+                copy(ui.ctx(), s.id, s.title.clone());
+            }
             ui.add_space(4.0);
 
             let n = s.charts.len().max(1);
@@ -1069,4 +1114,46 @@ pub fn combo<T: PartialEq + Clone>(ui: &mut Ui, id: &str, width: f32, value: &mu
             ui.selectable_value(value, v.clone(), *l);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Modifiers, OutputCommand, PointerButton};
+
+    /// Right-clicks a song, then clicks a point below; returns what was copied.
+    fn pick(dy: f32) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |events: Vec<Event>| {
+            time += 0.05;
+            let screen_rect = Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 600.0)));
+            let input = egui::RawInput { screen_rect, time: Some(time), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                let (_, resp) = ui.allocate_exact_size(vec2(400.0, 92.0), Sense::click());
+                copy_menu(&resp, 7, "ボ", "立秋 feat.ちょこ");
+            });
+            out.textures_delta.clear();
+            let copied = out.platform_output.commands.into_iter();
+            copied.filter_map(|c| if let OutputCommand::CopyText(s) = c { Some(s) } else { None }).collect::<Vec<_>>()
+        };
+        let press = |pos, button, pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
+        let (song, item) = (pos2(60.0, 40.0), pos2(75.0, 40.0 + dy));
+        let mut out = vec![];
+        for (pos, button) in [(song, PointerButton::Secondary), (item, PointerButton::Primary)] {
+            for events in [vec![Event::PointerMoved(pos)], vec![press(pos, button, true)], vec![press(pos, button, false)], vec![], vec![]] {
+                out.extend(frame(events));
+            }
+        }
+        assert_eq!(just_copied(&ctx, 7), !out.is_empty());
+        assert!(!just_copied(&ctx, 8));
+        out
+    }
+
+    #[test]
+    fn the_menu_copies_title_and_artist() {
+        let mut all: Vec<String> = (0..40).flat_map(|i| pick(i as f32 * 4.0)).collect();
+        all.dedup();
+        assert_eq!(all, ["ボ", "立秋 feat.ちょこ", "ボ / 立秋 feat.ちょこ"]);
+    }
 }

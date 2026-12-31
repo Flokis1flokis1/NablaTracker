@@ -14,6 +14,7 @@ mod i18n;
 mod ifs;
 mod images;
 mod more;
+mod options;
 mod pages;
 mod period;
 mod procs;

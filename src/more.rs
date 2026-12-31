@@ -575,7 +575,8 @@ impl App {
             );
             if n > 0 {
                 if tab(ui, &tf!("APLICAR ({})", "APPLY ({})", "適用 ({})", n), true, bw).clicked() {
-                    self.apply_look(&refid, &look);
+                    let draft = std::mem::take(&mut self.draft);
+                    self.queue(&refid, &look, draft);
                 }
                 if tab(ui, t("DESCARTAR", "DISCARD", "取り消し"), false, 130.0).clicked() {
                     self.draft.clear();
@@ -649,11 +650,11 @@ impl App {
     }
 
     /// Queues the choices and tries to write them now; if the game is open, they wait.
-    fn apply_look(&mut self, refid: &str, look: &custom::Look) {
+    pub fn queue(&mut self, refid: &str, look: &custom::Look, mut draft: custom::Changes) {
         let saved = {
             let mut s = self.shared.store();
             let q = s.cfg.pending.entry(refid.to_owned()).or_default();
-            q.append(&mut self.draft);
+            q.append(&mut draft);
             q.retain(|slot, v| look[*slot] != *v);
             s.save_config()
         };
@@ -665,7 +666,7 @@ impl App {
         std::thread::spawn(move || shared.try_apply());
     }
 
-    fn pending_banner(&mut self, ui: &mut Ui, refid: &str, n: usize) {
+    pub fn pending_banner(&mut self, ui: &mut Ui, refid: &str, n: usize) {
         let busy = if self.shared.playing.load(Ordering::Relaxed) { Some(Busy::Game) } else { self.shared.state().busy };
         let msg = match busy {
             Some(Busy::Game) => t(

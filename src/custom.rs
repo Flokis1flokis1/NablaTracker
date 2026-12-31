@@ -1,4 +1,4 @@
-//! Customization (navigator, appeal card, NEMSYS…): reading the options and writing to the save.
+//! Customization (navigator, appeal card, NEMSYS…) and game options: reading and writing the save.
 //!
 //! The Asphyxia save is a journal in which the last line of each `_id` wins. To change something it
 //! is enough to append the updated document, the same way Asphyxia itself does. This only works
@@ -7,6 +7,7 @@
 use crate::crew::KIND;
 use crate::game::{self, Game, fix_text};
 use crate::i18n::t;
+use crate::options;
 use crate::tf;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -27,14 +28,42 @@ pub const SYSBG: usize = 6;
 pub const BGM: usize = 7;
 /// Eight stamps: FX-L + A/B/C/D and FX-R + A/B/C/D.
 pub const STAMP: usize = 8;
-pub const SLOTS: usize = 16;
+/// From here on, the options of the game's second screen (`options.rs`).
+pub const OPTIONS: usize = 16;
+pub const SLOTS: usize = OPTIONS + options::COUNT;
 
-pub type Look = [u32; SLOTS];
+/// Everything equipped or chosen in the game, by slot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look([u32; SLOTS]);
+
+impl Default for Look {
+    fn default() -> Self {
+        // An empty list 3 means timing 0, which is in the middle of the scale.
+        let mut v = [0; SLOTS];
+        (v[options::SOUND], v[options::DRAW]) = (options::TIMING, options::TIMING);
+        Self(v)
+    }
+}
+
+impl std::ops::Index<usize> for Look {
+    type Output = u32;
+    fn index(&self, slot: usize) -> &u32 {
+        &self.0[slot]
+    }
+}
+
+impl std::ops::IndexMut<usize> for Look {
+    fn index_mut(&mut self, slot: usize) -> &mut u32 {
+        &mut self.0[slot]
+    }
+}
+
 /// Position in `Look` -> new value.
 pub type Changes = BTreeMap<usize, u32>;
 
 /// Where each item lives in the save.
-enum Place {
+#[derive(Debug)]
+pub enum Place {
     Profile(&'static str),
     /// Type 2 `param`: (id, index in the list).
     Param(i64, usize),
@@ -50,6 +79,7 @@ fn place(slot: usize) -> Place {
         SUBBG => Place::Param(2, 1),
         SYSBG => Place::Param(2, 11),
         BGM => Place::Param(2, 0),
+        s if s >= OPTIONS => options::place(s),
         s => Place::Param(2, 3 + (s - STAMP).min(7)),
     }
 }
@@ -69,13 +99,13 @@ pub fn read(doc: &Value, look: &mut Look) {
     if param && doc["type"] != 2 {
         return;
     }
-    for (slot, v) in look.iter_mut().enumerate() {
+    for (slot, v) in look.0.iter_mut().enumerate() {
         let found = match place(slot) {
             Place::Profile(k) if !param => &doc[k],
             Place::Param(id, i) if param && doc["id"] == id => &doc["param"][i],
             _ => continue,
         };
-        *v = found.as_u64().unwrap_or(0) as u32;
+        *v = options::decode(slot, found.as_i64().unwrap_or(0));
     }
 }
 
@@ -103,8 +133,8 @@ fn updates(text: &str, refid: &str, ch: &Changes, now: i64) -> Result<Vec<Value>
     let docs: Vec<Value> = docs.into_values().collect();
     let missing = || {
         t(
-            "Perfil do NABLA não encontrado no save. Jogue uma vez com o seu cartão antes de trocar o visual.",
-            "NABLA profile not found in the save. Play once with your card before changing the look.",
+            "Perfil do NABLA não encontrado no save. Jogue uma vez com o seu cartão antes de fazer mudanças.",
+            "NABLA profile not found in the save. Play once with your card before making changes.",
             "セーブにNABLAのプロフィールが見つかりません。一度カードでプレーしてから変更してください。",
         )
         .to_owned()
@@ -124,21 +154,22 @@ fn updates(text: &str, refid: &str, ch: &Changes, now: i64) -> Result<Vec<Value>
         p["updatedAt"] = stamp.clone();
         out.push(p);
     }
-    for id in [1, 2] {
-        let wanted: Vec<(usize, u32)> = ch
+    for id in [1, 2, 3] {
+        let wanted: Vec<(usize, i64)> = ch
             .iter()
             .filter_map(|(s, v)| match place(*s) {
-                Place::Param(i, at) if i == id => Some((at, if *s == CREW { v % KIND } else { *v })),
+                Place::Param(i, at) if i == id => Some((at, if *s == CREW { (v % KIND) as i64 } else { options::encode(*s, *v) })),
                 _ => None,
             })
+            .chain(ch.iter().filter_map(|(s, v)| options::extra(*s, *v)).filter(|x| x.0 == id).map(|x| (x.1, x.2)))
             .collect();
         if wanted.is_empty() {
             continue;
         }
         let mut d = match param(id) {
             Some(d) => d.clone(),
-            // List 1 has dozens of fields only the game knows how to fill in.
-            None if id == 1 => return Err(missing()),
+            // Lists 1 and 3 have fields only the game knows how to fill in.
+            None if id != 2 => return Err(missing()),
             None => json!({
                 "collection": "param", "type": 2, "id": 2, "version": NABLA, "__s": profile["__s"], "__refid": refid,
                 "param": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "dbver": 1, "_id": new_id(), "createdAt": stamp,
@@ -197,9 +228,9 @@ fn backup(db: &Path, dir: &Path) -> std::io::Result<()> {
 pub fn apply(db: &Path, refid: &str, ch: &Changes, backups: &Path) -> Result<(), String> {
     let fail = |e: &dyn std::fmt::Display| {
         tf!(
-            "O visual não foi trocado: {}",
-            "The look was not changed: {}",
-            "見た目を変更できませんでした: {}",
+            "As mudanças não foram gravadas: {}",
+            "The changes were not saved: {}",
+            "変更を保存できませんでした: {}",
             e
         )
     };
@@ -441,6 +472,44 @@ mod tests {
             apply(&db, "AB", &Changes::from([(CARD, i)]), &bk).unwrap();
         }
         assert_eq!(std::fs::read_dir(&bk).unwrap().count(), BACKUPS);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn game_options_go_to_their_own_fields() {
+        let d = std::env::temp_dir().join(format!("nabla-options-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (db, bk) = (d.join("s.db"), d.join("backups"));
+        // Real list 3: speed 6.14, visual +11, sound -3. The second field is only the game's business.
+        let text = [save(), param(3, "1,470000028,614,27500,-3,1,44,-12")].join("\n") + "\n";
+        std::fs::write(&db, &text).unwrap();
+        let l = look(&text);
+        assert_eq!((l[options::SPEED], l[options::DRAW], l[options::SOUND]), (614, 27, 13));
+        // Without that list the timings are 0, and it cannot be invented.
+        let l = look(&save());
+        assert_eq!((l[options::SPEED], l[options::DRAW], l[options::SOUND]), (0, 16, 16));
+        assert!(updates(&save(), "AB", &Changes::from([(options::DRAW, 20)]), 0).is_err());
+
+        let ch = Changes::from([
+            (options::SPEED, 700),
+            (options::DRAW, 20),
+            (options::SOUND, 14),
+            (options::COLORS, 1),
+            (options::BEST, 3),
+            (options::POSITION, 4),
+        ]);
+        apply(&db, "AB", &ch, &bk).unwrap();
+        let after = std::fs::read_to_string(&db).unwrap();
+        let new: Vec<Value> = after[text.len()..].lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(new.len(), 3);
+        assert_eq!((&new[0]["earlyLateDisp"], &new[0]["packets"]), (&json!(4), &json!(9)));
+        let one = new[1]["param"].as_array().unwrap();
+        // The list grows with zeros up to the field, and what was there stays.
+        assert_eq!((one.len(), &one[29], &one[30], &one[79], &one[80], &one[116]), (117, &json!(29), &json!(0), &json!(1), &json!(2), &json!(3)));
+        assert_eq!(new[2]["param"], json!([1, 470000028, 700, 10000, -2, 1, 16, -8]));
+        let l = look(&after);
+        assert!(ch.iter().all(|(s, v)| l[*s] == *v));
         std::fs::remove_dir_all(d).unwrap();
     }
 

@@ -1,6 +1,6 @@
 [package]
 name = "nabla-tracker"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2024"
 description = "Song database and score tracker for SOUND VOLTEX NABLA"
 license = "MIT"
@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 chrono = { version = "0.4", features = ["serde"] }
-eframe = { version = "0.38", default-features = false, features = ["glow"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "clipboard"] }
 encoding_rs = "0.8"
 md5 = "0.8"
 memmap2 = "0.9"
@@ -21,7 +21,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [target.'cfg(not(windows))'.dependencies]
-eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "wayland"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "clipboard", "x11", "wayland"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62" # used by the macro that implements Windows interfaces

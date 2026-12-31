@@ -25,6 +25,7 @@ pub enum Tab {
     Discover,
     Coach,
     Look,
+    Options,
     #[cfg(windows)]
     Record,
     Assets,
@@ -39,6 +40,7 @@ const TABS: &[Tab] = &[
     Tab::Discover,
     Tab::Coach,
     Tab::Look,
+    Tab::Options,
     #[cfg(windows)]
     Tab::Record,
     Tab::Assets,
@@ -54,6 +56,7 @@ impl Tab {
             Tab::Discover => t("PARA VOCÊ", "FOR YOU", "おすすめ"),
             Tab::Coach => t("TREINO", "TRAINING", "トレーニング"),
             Tab::Look => t("VISUAL", "LOOK", "カスタム"),
+            Tab::Options => t("OPÇÕES", "OPTIONS", "オプション"),
             #[cfg(windows)]
             Tab::Record => t("GRAVAR", "RECORD", "録画"),
             Tab::Assets => t("ASSETS", "ASSETS", "素材"),
@@ -70,6 +73,7 @@ impl Tab {
             Tab::Discover => "RECOMMENDED",
             Tab::Coach => "TRAINING",
             Tab::Look => "CUSTOMIZE",
+            Tab::Options => "GAME OPTIONS",
             #[cfg(windows)]
             Tab::Record => "RECORDING",
             Tab::Assets => "ASSET GALLERY",
@@ -155,6 +159,7 @@ pub struct App {
     pub custom: Option<(Lang, Options)>,
     pub slot: usize,
     pub draft: Changes,
+    pub option_draft: Changes,
     pub look_text: String,
     fonts_ok: bool,
     #[cfg(feature = "shots")]
@@ -197,6 +202,7 @@ impl App {
             custom: None,
             slot: 0,
             draft: Changes::new(),
+            option_draft: Changes::new(),
             look_text: String::new(),
             fonts_ok: false,
             #[cfg(feature = "shots")]
@@ -373,6 +379,7 @@ impl eframe::App for App {
                 (Tab::Discover, Some(g)) => self.discover(ui, &g, &derived),
                 (Tab::Coach, Some(g)) => self.coach(ui, &g, &derived),
                 (Tab::Look, Some(g)) => self.look(ui, &g, &derived),
+                (Tab::Options, Some(_)) => self.options(ui, &derived),
                 (Tab::Assets, Some(g)) => self.assets(ui, &g),
             }
         });
@@ -416,9 +423,9 @@ mod shots {
                 self.shots = Some(s);
                 return;
             }
-            const NAMES: [&str; 19] = [
+            const NAMES: [&str; 20] = [
                 "home", "songs", "song", "progress_day", "progress_week", "progress_month", "progress_all",
-                "assets", "asset", "settings", "session", "for_you", "training", "look_navigator", "look_card", "look_title", "look_stamp", "training_end", "record",
+                "assets", "asset", "settings", "session", "for_you", "training", "look_navigator", "look_card", "look_title", "look_stamp", "training_end", "record", "options",
             ];
             if s.wait == 0 {
                 self.viewer = None;
@@ -454,6 +461,10 @@ mod shots {
                     }
                     #[cfg(windows)]
                     18 => self.tab = Tab::Record,
+                    19 => {
+                        self.tab = Tab::Options;
+                        self.option_draft.insert(crate::options::BRIGHTNESS, 1);
+                    }
                     _ => {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         return;
